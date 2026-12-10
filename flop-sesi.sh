@@ -31,12 +31,12 @@ countdown() { # $1 = detik, $2 = label
 
 balance_flop() {
   curl -s --max-time 20 "https://testnet.flopscan.io/api/accounts/$ADDR" \
-    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(Number(JSON.parse(d).balance)/1e18)}catch{console.log("")}})'
+    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const b=JSON.parse(d).balance;const v=Number(b)/1e18;console.log(b===undefined||Number.isNaN(v)?"":v)}catch{console.log("")}})'
 }
 
 voucher_count() {
   curl -s --max-time 20 "https://testnet.flopscan.io/api/accounts/$ADDR/vouchers" \
-    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);console.log((j.streams||[]).reduce((a,s)=>a+(s.mints||0),0))}catch{console.log("")}})'
+    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);console.log(Array.isArray(j.streams)?j.streams.reduce((a,s)=>a+(s.mints||0),0):"")}catch{console.log("")}})'
 }
 
 pick_lane() { # cetak "miner endpoint model" jalur murah terbaik, kosong bila tidak ada
