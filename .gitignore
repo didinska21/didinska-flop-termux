@@ -1,0 +1,8 @@
+# JANGAN PERNAH commit keystore / password / backup wallet ke repo publik ini
+wallet.json
+flop-wallet.json
+flop-keystore*.json
+*.keystore
+wallet.password
+*.zip
+.env

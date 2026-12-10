@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# flop-sesi.sh — loop sesi voucher FLOP dari Termux (cap 0,5, jalur murah saja)
+#
+# Cara pakai:
+#   1. Sekali saja:  pkg install nodejs && npm i -g @flop-labs/cli@0.11.2
+#   2. Keystore taruh di ~/flop-wallet.json  (BUKAN di folder repo ini!)
+#   3. termux-wake-lock   (biar HP tidak tidur di tengah sesi)
+#   4. bash flop-sesi.sh
+# Berhenti: Ctrl+C, atau otomatis saat saldo < 0,60 / sesi maksimum tercapai.
+# Password keystore diminta tiap jalan, tidak pernah disimpan script ini.
+
+set -uo pipefail
+
+ADDR="5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38"
+KEYSTORE="${FLOP_KEYSTORE:-$HOME/flop-wallet.json}"
+MAX_SESSIONS="${MAX_SESSIONS:-5}"
+CAP="0.5"
+MAX_TOKENS=200
+
+C_CYAN='\033[1;36m'; C_GREEN='\033[1;32m'; C_YELLOW='\033[1;33m'
+C_RED='\033[1;31m'; C_MAGENTA='\033[1;35m'; C_DIM='\033[2m'; C_OFF='\033[0m'
+
+countdown() { # $1 = detik, $2 = label
+  local s="$1"
+  while [ "$s" -gt 0 ]; do
+    printf '\r%b%s %3d dtk%b ' "$C_DIM" "$2" "$s" "$C_OFF"
+    sleep 1; s=$((s-1))
+  done
+  printf '\r%*s\r' 60 ''
+}
+
+balance_flop() {
+  curl -s --max-time 20 "https://testnet.flopscan.io/api/accounts/$ADDR" \
+    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{console.log(Number(JSON.parse(d).balance)/1e18)}catch{console.log("")}})'
+}
+
+voucher_count() {
+  curl -s --max-time 20 "https://testnet.flopscan.io/api/accounts/$ADDR/vouchers" \
+    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);console.log((j.streams||[]).reduce((a,s)=>a+(s.mints||0),0))}catch{console.log("")}})'
+}
+
+pick_lane() { # cetak "miner endpoint model" jalur murah terbaik, kosong bila tidak ada
+  curl -s --max-time 25 "https://flopmesh.com/api/session-offers" \
+    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
+        const offers=JSON.parse(d).data||[];
+        const cand=offers.filter(o=>o.routable && Number(o.offer.minEscrow)<=5e17 && Number(o.capacity_free_slots)>=1)
+                         .sort((a,b)=>Number(b.capacity_free_slots)-Number(a.capacity_free_slots));
+        if(cand.length){const o=cand[0];console.log(o.offer.miner+" "+o.endpoint+" "+o.model_slug+" "+(Number(o.offer.minEscrow)/1e18)+" "+o.capacity_free_slots)}
+      }catch{}})'
+}
+
+# --- preflight ---
+if ! command -v flop >/dev/null 2>&1; then
+  printf '%bCLI flop belum terpasang. Jalankan sekali:%b\n  pkg install nodejs && npm i -g @flop-labs/cli@0.11.2\n' "$C_RED" "$C_OFF"
+  exit 1
+fi
+if [ ! -f "$KEYSTORE" ]; then
+  printf '%bKeystore tidak ditemukan di %s%b\nTaruh file keystore di sana (di luar folder repo), lalu jalankan lagi.\n' "$C_RED" "$KEYSTORE" "$C_OFF"
+  exit 1
+fi
+case "$KEYSTORE" in
+  "$PWD"/*) printf '%bPERINGATAN: keystore ada di dalam folder repo publik! Pindahkan ke ~/flop-wallet.json%b\n' "$C_YELLOW" "$C_OFF" ;;
+esac
+
+read -rsp "Password keystore: " FLOP_PW; echo
+export FLOP_PW
+trap 'unset FLOP_PW' EXIT
+export FLOP_INDEXER_URL="https://flopmesh.com"
+export FLOP_RPC_TIMEOUT_MS=60000
+
+printf '%b=== FLOP sesi voucher (cap %s, maks %s sesi) ===%b\n' "$C_CYAN" "$CAP" "$MAX_SESSIONS" "$C_OFF"
+printf '%bWallet %s%b\n' "$C_DIM" "$ADDR" "$C_OFF"
+
+done_sessions=0
+while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
+  bal="$(balance_flop)"
+  if [ -z "$bal" ]; then
+    printf '%bSaldo tidak terbaca (indexer goyang), tunggu sebentar...%b\n' "$C_YELLOW" "$C_OFF"
+    countdown 60 "coba lagi dalam"
+    continue
+  fi
+  printf '%bSaldo: %s FLOP%b\n' "$C_CYAN" "$bal" "$C_OFF"
+  if node -e "process.exit(Number('$bal') < 0.60 ? 0 : 1)"; then
+    printf '%bSaldo di bawah 0,60 — berhenti. Waktunya refill faucet (flop-klaim.sh).%b\n' "$C_GREEN" "$C_OFF"
+    break
+  fi
+
+  lane="$(pick_lane)"
+  if [ -z "$lane" ]; then
+    printf '%bJalur murah (<=0,5) kosong, menunggu...%b\n' "$C_YELLOW" "$C_OFF"
+    countdown 300 "cek jalur lagi dalam"
+    continue
+  fi
+  read -r miner endpoint model minesc slots <<< "$lane"
+  printf '%bJalur: %s minEscrow %s slot bebas %s model %s%b\n' "$C_CYAN" "$endpoint" "$minesc" "$slots" "$model" "$C_OFF"
+
+  v_before="$(voucher_count)"
+  printf '%bSesi %d/%d menembak...%b\n' "$C_MAGENTA" "$((done_sessions+1))" "$MAX_SESSIONS" "$C_OFF"
+  flop --network testnet --keystore "$KEYSTORE" --password-env FLOP_PW \
+    session run --miner "$miner" --endpoint "$endpoint" --model "$model" \
+    --prompt "In one sentence, why is the sky blue? /no_think" \
+    --max-flop "$CAP" --max-tokens "$MAX_TOKENS" --max-duration 300 \
+    --via auto --json
+  rc=$?
+  done_sessions=$((done_sessions+1))
+
+  sleep 5
+  v_after="$(voucher_count)"
+  bal_after="$(balance_flop)"
+  if [ -n "$v_before" ] && [ -n "$v_after" ] && [ "$v_after" -gt "$v_before" ]; then
+    printf '%b*** VOUCHER BARU! Total mint sekarang: %s ***%b\n' "$C_GREEN" "$v_after" "$C_OFF"
+  else
+    printf '%bSesi selesai rc=%d, voucher total: %s (belum nambah)%b\n' "$C_YELLOW" "$rc" "${v_after:-?}" "$C_OFF"
+  fi
+  printf '%bSaldo sekarang: %s FLOP%b\n' "$C_CYAN" "${bal_after:-?}" "$C_OFF"
+
+  if [ "$done_sessions" -lt "$MAX_SESSIONS" ]; then
+    countdown 30 "sesi berikutnya dalam"
+  fi
+done
+
+printf '%b=== Selesai: %d sesi dijalankan ===%b\n' "$C_GREEN" "$done_sessions" "$C_OFF"
+printf '%bTempel output terakhir ke Potato buat verifikasi.%b\n' "$C_DIM" "$C_OFF"

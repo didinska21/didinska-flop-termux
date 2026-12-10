@@ -49,3 +49,31 @@ bash flop-klaim.sh
 - **Abu redup** — info jeda/menunggu
 
 Saldo dan status klaim dipantau Potato dari chain; refill yang mendarat dikonfirmasi dari sana.
+
+## flop-sesi.sh — loop sesi voucher (cap 0,5)
+
+Menembakkan sesi berbayar ke miner independen dari HP (IP bersih, anti putus
+RPC) untuk mint voucher. Hanya jalur murah (minEscrow ≤ 0,5), cap 0,5/sesi,
+berhenti otomatis saat saldo < 0,60 atau 5 sesi tercapai (`MAX_SESSIONS`
+bisa diubah). Output berwarna + countdown seperti loop klaim.
+
+Setup sekali saja:
+
+```
+pkg install nodejs
+npm i -g @flop-labs/cli@0.11.2
+```
+
+Keystore wallet taruh di `~/flop-wallet.json` — **di luar folder repo ini**
+(repo ini publik; `.gitignore` sudah menjaga, tapi jangan ambil risiko).
+Password keystore diminta tiap script jalan dan tidak pernah disimpan.
+
+Jalankan:
+
+```
+termux-wake-lock
+bash flop-sesi.sh
+```
+
+Berhenti: Ctrl+C. Selesai jalan, tempel output terakhir ke Potato untuk
+verifikasi saldo + voucher di chain.
