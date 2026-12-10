@@ -12,6 +12,16 @@ C_YELLOW="\033[33m"
 C_MAGENTA="\033[35m"
 C_CYAN="\033[36m"
 FALLBACK_WAIT=60
+countdown() {
+  local s=$1
+  local label=$2
+  while [ $s -gt 0 ]; do
+    printf "\r${C_DIM}%s %3d detik...${C_RST}" "$label" $s
+    sleep 1
+    s=$((s-1))
+  done
+  printf "\r%*s\r" 60 ""
+}
 PAYLOADS=(
 '{"address":"5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38","nonce":"1796883964225","signature":"0xc85b999c3d19e0cd9571f8b127af566366a1bbd286be7a4685244f0e36a4907e05448c792b884bbf357a55eb9094e806e0a129b84bdfccf59743cec5c4181580"}'
 '{"address":"5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38","nonce":"1796883964226","signature":"0x56b159f9769996f8f3dcdf4ba2cc44e3a21ed53a8ba3b9c1da8676c7fb9d4b256b6196eee4114d90898803eddfe04ccc2afadefeece4b1bfd3b30dc148ca1d87"}'
@@ -426,7 +436,7 @@ while [ $i -lt $TOTAL ]; do
     EMPTY_STREAK=$((EMPTY_STREAK+1))
     echo -e "${C_MAGENTA}jawaban kosong (jaringan) - ulangi payload yang sama (streak $EMPTY_STREAK)${C_RST}"
     if [ $EMPTY_STREAK -ge 10 ]; then echo -e "${C_RED}${C_BOLD}>>> BERHENTI: jaringan gagal terus. Kirim layar ini ke Potato.${C_RST}"; break; fi
-    sleep $FALLBACK_WAIT; continue
+    countdown $FALLBACK_WAIT "jaringan putus - tunggu"; continue
   fi
   EMPTY_STREAK=0
   if echo "$R" | grep -q "faucet_busy"; then
@@ -436,7 +446,7 @@ while [ $i -lt $TOTAL ]; do
     if [ $WAIT -lt 5 ]; then WAIT=5; fi
     if [ $WAIT -gt 300 ]; then WAIT=300; fi
     i=$((i+1))
-    if [ $i -lt $TOTAL ]; then echo -e "${C_DIM}belum masuk - tunggu ${WAIT} detik (retryAfter faucet)...${C_RST}"; sleep $WAIT; fi
+    if [ $i -lt $TOTAL ]; then countdown $WAIT "belum masuk - tunggu"; fi
   else
     echo -e "${C_GREEN}$R${C_RST}"
     echo -e "${C_GREEN}${C_BOLD}>>> BERHENTI: jawaban BUKAN faucet_busy - kemungkinan klaim DITERIMA / status berubah.${C_RST}"
