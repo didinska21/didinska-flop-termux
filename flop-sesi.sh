@@ -50,10 +50,11 @@ voucher_count() {
 
 pick_lane() { # cetak "miner endpoint model" jalur terbaik <= CAP, kosong bila tidak ada
   curl -s --max-time 25 "https://flopmesh.com/api/session-offers" \
-    | CAP="$CAP" node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
+    | CAP="$CAP" EXCLUDE_ENDPOINT="${EXCLUDE_ENDPOINT:-}" node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
         const cap=Number(process.env.CAP)*1e18;
+        const excl=(process.env.EXCLUDE_ENDPOINT||"").split(",").filter(Boolean);
         const offers=JSON.parse(d).data||[];
-        const cand=offers.filter(o=>o.routable && Number(o.offer.minEscrow)<=cap && Number(o.capacity_free_slots)>=1)
+        const cand=offers.filter(o=>o.routable && Number(o.offer.minEscrow)<=cap && Number(o.capacity_free_slots)>=1 && !excl.includes(o.endpoint))
                          .sort((a,b)=>Number(b.capacity_free_slots)-Number(a.capacity_free_slots));
         if(cand.length){const o=cand[0];console.log(o.offer.miner+" "+o.endpoint+" "+o.model_slug+" "+(Number(o.offer.minEscrow)/1e18)+" "+o.capacity_free_slots)}
       }catch{}})'
