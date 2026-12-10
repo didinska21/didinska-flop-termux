@@ -22,7 +22,7 @@ if ! command -v flop >/dev/null 2>&1; then
   exit 1
 fi
 if [ ! -f "$PLAIN" ]; then
-  printf '%b%s tidak ditemukan.%b\nUnzip dulu backup ZIP wallet di folder home:\n  cd ~ && unzip <file-zip-backup>\nlalu jalankan script ini lagi.\n' "$C_RED" "$PLAIN" "$C_OFF"
+  printf '%b%s tidak ditemukan.%b\nEkstrak dulu backup ZIP wallet di folder home (ZIP-nya AES, unzip biasa tidak bisa):\n  pkg install p7zip\n  cd ~ && 7z x flop-backup.zip\nlalu jalankan script ini lagi.\n' "$C_RED" "$PLAIN" "$C_OFF"
   exit 1
 fi
 if [ -e "$OUT" ]; then

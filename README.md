@@ -80,7 +80,9 @@ verifikasi saldo + voucher di chain.
 
 ### Membuat keystore di HP (sekali saja)
 
-1. Unzip backup ZIP wallet di folder home: `cd ~ && unzip <file-zip-backup>`
+1. Ekstrak backup ZIP wallet di folder home. ZIP-nya terenkripsi AES —
+   `unzip` biasa tidak bisa (unsupported compression method 99), pakai 7z:
+   `pkg install p7zip` lalu `cd ~ && 7z x flop-backup.zip`
    (masukkan password ZIP; muncul `~/wallet.json` — jangan di folder repo).
 2. `bash ~/didinska-flop-termux/flop-buat-keystore.sh` — buat password
    keystore baru pilihan sendiri. Script mengambil mnemonic secara
