@@ -30,8 +30,16 @@ countdown() { # $1 = detik, $2 = label
 }
 
 balance_flop() {
-  curl -s --max-time 20 "https://testnet.flopscan.io/api/accounts/$ADDR" \
-    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const b=JSON.parse(d).balance;const v=Number(b)/1e18;console.log(b===undefined||Number.isNaN(v)?"":v)}catch{console.log("")}})'
+  # Utama: RPC langsung via CLI (indexer flopscan sering goyang).
+  # Cadangan: API flopscan.
+  local v
+  v="$(flop --network testnet balance "$ADDR" --json 2>/dev/null \
+    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);const b=j.free??j.total??j.balance;const n=Number(b)/1e18;console.log(b===undefined||Number.isNaN(n)?"":n)}catch{console.log("")}})')"
+  if [ -z "$v" ]; then
+    v="$(curl -s --max-time 20 "https://testnet.flopscan.io/api/accounts/$ADDR" \
+      | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const b=JSON.parse(d).balance;const n=Number(b)/1e18;console.log(b===undefined||Number.isNaN(n)?"":n)}catch{console.log("")}})')"
+  fi
+  printf '%s' "$v"
 }
 
 voucher_count() {
@@ -72,17 +80,26 @@ printf '%b=== FLOP sesi voucher (cap %s, maks %s sesi) ===%b\n' "$C_CYAN" "$CAP"
 printf '%bWallet %s%b\n' "$C_DIM" "$ADDR" "$C_OFF"
 
 done_sessions=0
+bal_fail=0
 while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
   bal="$(balance_flop)"
   if [ -z "$bal" ]; then
-    printf '%bSaldo tidak terbaca (indexer goyang), tunggu sebentar...%b\n' "$C_YELLOW" "$C_OFF"
-    countdown 60 "coba lagi dalam"
-    continue
-  fi
-  printf '%bSaldo: %s FLOP%b\n' "$C_CYAN" "$bal" "$C_OFF"
-  if node -e "process.exit(Number('$bal') < 0.60 ? 0 : 1)"; then
-    printf '%bSaldo di bawah 0,60 — berhenti. Waktunya refill faucet (flop-klaim.sh).%b\n' "$C_GREEN" "$C_OFF"
-    break
+    bal_fail=$((bal_fail+1))
+    if [ "$bal_fail" -ge 3 ]; then
+      printf '%bSaldo tidak terbaca 3x — lanjut tanpa gerbang saldo (CLI menjaga dana).%b\n' "$C_YELLOW" "$C_OFF"
+      bal_fail=0
+    else
+      printf '%bSaldo tidak terbaca, tunggu sebentar...%b\n' "$C_YELLOW" "$C_OFF"
+      countdown 30 "coba lagi dalam"
+      continue
+    fi
+  else
+    bal_fail=0
+    printf '%bSaldo: %s FLOP%b\n' "$C_CYAN" "$bal" "$C_OFF"
+    if node -e "process.exit(Number('$bal') < 0.60 ? 0 : 1)"; then
+      printf '%bSaldo di bawah 0,60 — berhenti. Waktunya refill faucet (flop-klaim.sh).%b\n' "$C_GREEN" "$C_OFF"
+      break
+    fi
   fi
 
   lane="$(pick_lane)"
