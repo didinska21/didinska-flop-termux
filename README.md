@@ -77,3 +77,14 @@ bash flop-sesi.sh
 
 Berhenti: Ctrl+C. Selesai jalan, tempel output terakhir ke Potato untuk
 verifikasi saldo + voucher di chain.
+
+### Membuat keystore di HP (sekali saja)
+
+1. Unzip backup ZIP wallet di folder home: `cd ~ && unzip <file-zip-backup>`
+   (masukkan password ZIP; muncul `~/wallet.json` — jangan di folder repo).
+2. `bash ~/didinska-flop-termux/flop-buat-keystore.sh` — buat password
+   keystore baru pilihan sendiri. Script mengambil mnemonic secara
+   programatis (tidak ditampilkan/diketik), memverifikasi alamat keystore
+   harus persis wallet kita, lalu menghapus file polos hasil unzip.
+   Kalau alamat tidak cocok, script berhenti dan menghapus keystore baru.
+3. Mnemonic jangan pernah ditempel ke chat mana pun.
