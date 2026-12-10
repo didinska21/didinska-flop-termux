@@ -14,8 +14,9 @@ set -uo pipefail
 ADDR="5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38"
 KEYSTORE="${FLOP_KEYSTORE:-$HOME/flop-wallet.json}"
 MAX_SESSIONS="${MAX_SESSIONS:-5}"
-CAP="0.5"
-MAX_TOKENS=200
+CAP="${CAP:-0.5}"
+MAX_TOKENS="${MAX_TOKENS:-200}"
+PROMPT="${PROMPT:-In one sentence, why is the sky blue? /no_think}"
 
 C_CYAN='\033[1;36m'; C_GREEN='\033[1;32m'; C_YELLOW='\033[1;33m'
 C_RED='\033[1;31m'; C_MAGENTA='\033[1;35m'; C_DIM='\033[2m'; C_OFF='\033[0m'
@@ -47,11 +48,12 @@ voucher_count() {
     | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);console.log(Array.isArray(j.streams)?j.streams.reduce((a,s)=>a+(s.mints||0),0):"")}catch{console.log("")}})'
 }
 
-pick_lane() { # cetak "miner endpoint model" jalur murah terbaik, kosong bila tidak ada
+pick_lane() { # cetak "miner endpoint model" jalur terbaik <= CAP, kosong bila tidak ada
   curl -s --max-time 25 "https://flopmesh.com/api/session-offers" \
-    | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
+    | CAP="$CAP" node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
+        const cap=Number(process.env.CAP)*1e18;
         const offers=JSON.parse(d).data||[];
-        const cand=offers.filter(o=>o.routable && Number(o.offer.minEscrow)<=5e17 && Number(o.capacity_free_slots)>=1)
+        const cand=offers.filter(o=>o.routable && Number(o.offer.minEscrow)<=cap && Number(o.capacity_free_slots)>=1)
                          .sort((a,b)=>Number(b.capacity_free_slots)-Number(a.capacity_free_slots));
         if(cand.length){const o=cand[0];console.log(o.offer.miner+" "+o.endpoint+" "+o.model_slug+" "+(Number(o.offer.minEscrow)/1e18)+" "+o.capacity_free_slots)}
       }catch{}})'
@@ -96,15 +98,15 @@ while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
   else
     bal_fail=0
     printf '%bSaldo: %s FLOP%b\n' "$C_CYAN" "$bal" "$C_OFF"
-    if node -e "process.exit(Number('$bal') < 0.60 ? 0 : 1)"; then
-      printf '%bSaldo di bawah 0,60 — berhenti. Waktunya refill faucet (flop-klaim.sh).%b\n' "$C_GREEN" "$C_OFF"
+    if node -e "process.exit(Number('$bal') < Number('$CAP') + 0.10 ? 0 : 1)"; then
+      printf '%bSaldo di bawah cap+0,10 — berhenti. Waktunya refill faucet (flop-klaim.sh).%b\n' "$C_GREEN" "$C_OFF"
       break
     fi
   fi
 
   lane="$(pick_lane)"
   if [ -z "$lane" ]; then
-    printf '%bJalur murah (<=0,5) kosong, menunggu...%b\n' "$C_YELLOW" "$C_OFF"
+    printf '%bJalur (<=%s) kosong, menunggu...%b\n' "$C_YELLOW" "$CAP" "$C_OFF"
     countdown 300 "cek jalur lagi dalam"
     continue
   fi
@@ -115,7 +117,7 @@ while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
   printf '%bSesi %d/%d menembak...%b\n' "$C_MAGENTA" "$((done_sessions+1))" "$MAX_SESSIONS" "$C_OFF"
   flop --network testnet --keystore "$KEYSTORE" --password-env FLOP_PW \
     session run --miner "$miner" --endpoint "$endpoint" --model "$model" \
-    --prompt "In one sentence, why is the sky blue? /no_think" \
+    --prompt "$PROMPT" \
     --max-flop "$CAP" --max-tokens "$MAX_TOKENS" --max-duration 300 \
     --via auto --json
   rc=$?
