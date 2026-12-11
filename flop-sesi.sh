@@ -15,6 +15,9 @@ ADDR="5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38"
 KEYSTORE="${FLOP_KEYSTORE:-$HOME/flop-wallet.json}"
 MAX_SESSIONS="${MAX_SESSIONS:-5}"
 CAP="${CAP:-0.5}"
+# Multi-cap: CAPS="0.5,0.9" = coba cap termurah dulu, naik hanya bila kosong.
+CAPS="${CAPS:-$CAP}"
+MIN_CAP="$(printf '%s' "$CAPS" | tr ',' '\n' | sort -n | head -1)"
 MAX_TOKENS="${MAX_TOKENS:-200}"
 PROMPT="${PROMPT:-In one sentence, why is the sky blue? /no_think}"
 
@@ -48,15 +51,22 @@ voucher_count() {
     | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{const j=JSON.parse(d);console.log(Array.isArray(j.streams)?j.streams.reduce((a,s)=>a+(s.mints||0),0):"")}catch{console.log("")}})'
 }
 
-pick_lane() { # cetak "miner endpoint model" jalur terbaik <= CAP, kosong bila tidak ada
+pick_lane() { # $1 = saldo (boleh kosong). Cetak "miner endpoint model minesc slots cap"
+  # Multi-cap: cap termurah yang punya jalur menang; cap tak terjangkau saldo dilewati.
   curl -s --max-time 25 "https://flopmesh.com/api/session-offers" \
-    | CAP="$CAP" EXCLUDE_ENDPOINT="${EXCLUDE_ENDPOINT:-}" node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
-        const cap=Number(process.env.CAP)*1e18;
+    | CAPS="$CAPS" BAL="${1:-}" EXCLUDE_ENDPOINT="${EXCLUDE_ENDPOINT:-}" node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
+        const caps=(process.env.CAPS||"0.5").split(",").map(Number).filter(n=>n>0).sort((a,b)=>a-b);
+        const bal=process.env.BAL===""?Infinity:Number(process.env.BAL);
         const excl=(process.env.EXCLUDE_ENDPOINT||"").split(",").filter(Boolean);
-        const offers=JSON.parse(d).data||[];
-        const cand=offers.filter(o=>o.routable && Number(o.offer.minEscrow)<=cap && Number(o.capacity_free_slots)>=1 && !excl.includes(o.endpoint))
-                         .sort((a,b)=>Number(b.capacity_free_slots)-Number(a.capacity_free_slots));
-        if(cand.length){const o=cand[0];console.log(o.offer.miner+" "+o.endpoint+" "+o.model_slug+" "+(Number(o.offer.minEscrow)/1e18)+" "+o.capacity_free_slots)}
+        const offers=(JSON.parse(d).data||[]).filter(o=>o.routable && Number(o.capacity_free_slots)>=1 && !excl.includes(o.endpoint));
+        for(const cap of caps){
+          if(cap+0.10>bal) continue;
+          const cand=offers.filter(o=>Number(o.offer.minEscrow)<=cap*1e18)
+                           .sort((a,b)=>Number(b.capacity_free_slots)-Number(a.capacity_free_slots));
+          if(cand.length){const o=cand[0];
+            console.log(o.offer.miner+" "+o.endpoint+" "+o.model_slug+" "+(Number(o.offer.minEscrow)/1e18)+" "+o.capacity_free_slots+" "+cap);
+            return;}
+        }
       }catch{}})'
 }
 
@@ -79,7 +89,7 @@ trap 'unset FLOP_PW' EXIT
 export FLOP_INDEXER_URL="https://flopmesh.com"
 export FLOP_RPC_TIMEOUT_MS=60000
 
-printf '%b=== FLOP sesi voucher (cap %s, maks %s sesi) ===%b\n' "$C_CYAN" "$CAP" "$MAX_SESSIONS" "$C_OFF"
+printf '%b=== FLOP sesi voucher (cap %s, maks %s sesi) ===%b\n' "$C_CYAN" "$CAPS" "$MAX_SESSIONS" "$C_OFF"
 printf '%bWallet %s%b\n' "$C_DIM" "$ADDR" "$C_OFF"
 
 done_sessions=0
@@ -99,27 +109,27 @@ while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
   else
     bal_fail=0
     printf '%bSaldo: %s FLOP%b\n' "$C_CYAN" "$bal" "$C_OFF"
-    if node -e "process.exit(Number('$bal') < Number('$CAP') + 0.10 ? 0 : 1)"; then
-      printf '%bSaldo di bawah cap+0,10 — berhenti. Waktunya refill faucet (flop-klaim.sh).%b\n' "$C_GREEN" "$C_OFF"
+    if node -e "process.exit(Number('$bal') < Number('$MIN_CAP') + 0.10 ? 0 : 1)"; then
+      printf '%bSaldo di bawah cap termurah+0,10 — berhenti. Waktunya refill faucet (flop-klaim.sh).%b\n' "$C_GREEN" "$C_OFF"
       break
     fi
   fi
 
-  lane="$(pick_lane)"
+  lane="$(pick_lane "$bal")"
   if [ -z "$lane" ]; then
-    printf '%bJalur (<=%s) kosong, menunggu...%b\n' "$C_YELLOW" "$CAP" "$C_OFF"
+    printf '%bJalur (cap %s) kosong, menunggu...%b\n' "$C_YELLOW" "$CAPS" "$C_OFF"
     countdown 300 "cek jalur lagi dalam"
     continue
   fi
-  read -r miner endpoint model minesc slots <<< "$lane"
-  printf '%bJalur: %s minEscrow %s slot bebas %s model %s%b\n' "$C_CYAN" "$endpoint" "$minesc" "$slots" "$model" "$C_OFF"
+  read -r miner endpoint model minesc slots lane_cap <<< "$lane"
+  printf '%bJalur: %s minEscrow %s slot bebas %s model %s (cap %s)%b\n' "$C_CYAN" "$endpoint" "$minesc" "$slots" "$model" "$lane_cap" "$C_OFF"
 
   v_before="$(voucher_count)"
   printf '%bSesi %d/%d menembak...%b\n' "$C_MAGENTA" "$((done_sessions+1))" "$MAX_SESSIONS" "$C_OFF"
   flop --network testnet --keystore "$KEYSTORE" --password-env FLOP_PW \
     session run --miner "$miner" --endpoint "$endpoint" --model "$model" \
     --prompt "$PROMPT" \
-    --max-flop "$CAP" --max-tokens "$MAX_TOKENS" --max-duration 300 \
+    --max-flop "$lane_cap" --max-tokens "$MAX_TOKENS" --max-duration 300 \
     --via auto --json
   rc=$?
   done_sessions=$((done_sessions+1))
