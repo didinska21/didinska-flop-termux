@@ -15,7 +15,7 @@ ADDR="5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38"
 KEYSTORE="${FLOP_KEYSTORE:-$HOME/flop-wallet.json}"
 MAX_SESSIONS="${MAX_SESSIONS:-5}"
 CAP="${CAP:-0.5}"
-# Multi-cap: CAPS="0.5,0.9" = coba cap termurah dulu, naik hanya bila kosong.
+# Multi-cap: CAPS="0.5,0.9" = cap tertinggi yang terjangkau saldo menang (ladder v2, refill 2x).
 CAPS="${CAPS:-$CAP}"
 MIN_CAP="$(printf '%s' "$CAPS" | tr ',' '\n' | sort -n | head -1)"
 MAX_TOKENS="${MAX_TOKENS:-200}"
@@ -52,10 +52,10 @@ voucher_count() {
 }
 
 pick_lane() { # $1 = saldo (boleh kosong). Cetak "miner endpoint model minesc slots cap"
-  # Multi-cap: cap termurah yang punya jalur menang; cap tak terjangkau saldo dilewati.
+  # Multi-cap: cap tertinggi terjangkau yang punya jalur menang; cap tak terjangkau saldo dilewati.
   curl -s --max-time 25 "https://flopmesh.com/api/session-offers" \
     | CAPS="$CAPS" BAL="${1:-}" EXCLUDE_ENDPOINT="${EXCLUDE_ENDPOINT:-}" node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
-        const caps=(process.env.CAPS||"0.5").split(",").map(Number).filter(n=>n>0).sort((a,b)=>a-b);
+        const caps=(process.env.CAPS||"0.5").split(",").map(Number).filter(n=>n>0).sort((a,b)=>b-a);
         const bal=process.env.BAL===""?Infinity:Number(process.env.BAL);
         const excl=(process.env.EXCLUDE_ENDPOINT||"").split(",").filter(Boolean);
         const offers=(JSON.parse(d).data||[]).filter(o=>o.routable && Number(o.capacity_free_slots)>=1 && !excl.includes(o.endpoint));
