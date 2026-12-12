@@ -126,12 +126,18 @@ while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
 
   v_before="$(voucher_count)"
   printf '%bSesi %d/%d menembak...%b\n' "$C_MAGENTA" "$((done_sessions+1))" "$MAX_SESSIONS" "$C_OFF"
-  flop --network testnet --keystore "$KEYSTORE" --password-env FLOP_PW \
+  out="$(flop --network testnet --keystore "$KEYSTORE" --password-env FLOP_PW \
     session run --miner "$miner" --endpoint "$endpoint" --model "$model" \
     --prompt "$PROMPT" \
     --max-flop "$lane_cap" --max-tokens "$MAX_TOKENS" --max-duration 300 \
-    --via auto --json
+    --via auto --json 2>&1)"
   rc=$?
+  printf '%s\n' "$out"
+  if printf '%s' "$out" | grep -q "exceeds ceiling"; then
+    printf '%bFee chain di atas ceiling — sesi ditolak tanpa biaya, tidak dihitung. Tunggu fee turun...%b\n' "$C_YELLOW" "$C_OFF"
+    countdown 120 "coba lagi dalam"
+    continue
+  fi
   done_sessions=$((done_sessions+1))
 
   sleep 5
