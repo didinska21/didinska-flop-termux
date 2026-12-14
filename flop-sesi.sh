@@ -24,6 +24,33 @@ PROMPT="${PROMPT:-In one sentence, why is the sky blue? /no_think}"
 C_CYAN='\033[1;36m'; C_GREEN='\033[1;32m'; C_YELLOW='\033[1;33m'
 C_RED='\033[1;31m'; C_MAGENTA='\033[1;35m'; C_DIM='\033[2m'; C_OFF='\033[0m'
 
+# Plafon fee CLI: bawaan SDK menolak sesi bila fee multiplier chain > 50x,
+# padahal runtime chain sendiri mematok maksimum 100x. Di saldo besar, fee
+# +-1 FLOP/transaksi itu ongkos kecil dibanding voucher cap besar, jadi
+# plafon dinaikkan ke 100x (keputusan Bos 14 Des 2026). Balikkan ke bawaan:
+# FLOP_FEE_CEILING=50 bash flop-sesi.sh
+FLOP_FEE_CEILING="${FLOP_FEE_CEILING:-100}"
+raise_fee_ceiling() {
+  local root f found=0
+  root="$(npm root -g 2>/dev/null)" || return 0
+  [ -n "$root" ] || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if grep -q "DEFAULT_SDK_MAX_FEE_MULTIPLIER_RAW = [0-9]*n" "$f"; then
+      sed -i "s/DEFAULT_SDK_MAX_FEE_MULTIPLIER_RAW = [0-9]*n/DEFAULT_SDK_MAX_FEE_MULTIPLIER_RAW = ${FLOP_FEE_CEILING}n/" "$f"
+      found=1
+    fi
+  done <<EOF2
+$(find "$root/@flop-labs" -name fee-guard.js -path "*compute-channel*" 2>/dev/null)
+EOF2
+  if [ "$found" = 1 ]; then
+    printf '%bPlafon fee CLI diset %sx (bawaan 50x, maksimum chain 100x).%b\n' "$C_DIM" "$FLOP_FEE_CEILING" "$C_OFF"
+  else
+    printf '%bPeringatan: file fee-guard CLI tidak ketemu, plafon fee tetap bawaan 50x.%b\n' "$C_YELLOW" "$C_OFF"
+  fi
+}
+raise_fee_ceiling
+
 countdown() { # $1 = detik, $2 = label
   local s="$1"
   while [ "$s" -gt 0 ]; do
