@@ -25,7 +25,7 @@ if (!txs) { console.log('sweep: flopscan down, skip'); process.exit(0); }
 const opens = txs.filter(t => ['forceOpen', 'openChannelWithProfiledOffer'].includes(t.method));
 const api = await ApiPromise.create({ provider: new WsProvider('wss://testnet.flop.network', 1000) });
 const head = (await api.rpc.chain.getHeader()).number.toNumber();
-const free = Number((await api.query.system.account(ADDR)).data.free.toString()) / 1e18;
+let free = Number((await api.query.system.account(ADDR)).data.free.toString()) / 1e18;
 let recovered = 0;
 const seen = new Set();
 for (const t of opens) {
@@ -48,10 +48,17 @@ for (const t of opens) {
   const ch = await api.query.computeChannel.channels(chId);
   if (ch.isNone) continue;
   const j = ch.toJSON();
-  const state = JSON.stringify(j.state);
+  const st = j.state || {};
+  // HANYA channel yang masih open/pendingAck. Channel closed tetap ada di
+  // storage ({closed:null}) — timeout ke sana pasti extrinsic-failed dan
+  // membakar fee tiap siklus (kejadian 15 Des 23:59: 11x gagal beruntun).
+  if (!st.pendingAck && st.open === undefined) continue;
+  const state = JSON.stringify(st);
   const escrow = j.escrow ? Number(j.escrow) / 1e18 : 0;
+  if (!(escrow > 0)) continue;
   const expiry = (j.openedAt || 0) + (j.sla?.maxDuration || 1200);
   if (head <= expiry + 5) continue;
+  free = Number((await api.query.system.account(ADDR)).data.free.toString()) / 1e18;
   if (free < 2) { console.log('sweep: saldo bebas <2, tunda tarik escrow'); break; }
   await cryptoWaitReady();
   const pair = new Keyring({ type: 'sr25519', ss58Format: 42 }).addFromJson(JSON.parse(fs.readFileSync(KEYSTORE, 'utf8')));
@@ -71,7 +78,7 @@ for (const t of opens) {
     const balAfter = BigInt((await api.query.system.account(ADDR)).data.free.toString());
     console.log(`sweep: escrow ${escrow} DITARIK, balik bersih ${Number(balAfter - balBefore) / 1e18} FLOP`);
     recovered++;
-  } catch (e) { console.log('sweep: tarik gagal', e.message); }
+  } catch (e) { console.log(`sweep: tarik gagal escrow ${escrow} state ${state}`, e.message); }
 }
 if (recovered) console.log(`sweep: selesai, ${recovered} channel ditarik`);
 await api.disconnect();
