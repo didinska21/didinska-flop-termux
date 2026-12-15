@@ -22,7 +22,7 @@ set -uo pipefail
 
 ADDR="5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38"
 KEYSTORE="${FLOP_KEYSTORE:-$HOME/flop-wallet.json}"
-MAX_SESSIONS="${MAX_SESSIONS:-50}"
+MAX_SESSIONS="${MAX_SESSIONS:-100000}"
 CAP="${CAP:-256}"
 # Ladder volume: cap besar DIPUTAR bergantian. Override: CAPS="128,64" bash flop-sesi.sh
 CAPS="${CAPS:-256,128,64,32}"
@@ -167,15 +167,31 @@ while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
     bal_fail=0
     printf '%bSaldo: %s FLOP%b\n' "$C_CYAN" "$bal" "$C_OFF"
     if node -e "process.exit(Number('$bal') < Number('$MIN_CAP') + Number('$RESERVE') ? 0 : 1)"; then
-      printf '%bSaldo di bawah cap termurah+cadangan fee — berhenti, cadangan dijaga. Waktunya klaim faucet (flop-klaim.sh), lalu reset kredit: rm %s%b\n' "$C_GREEN" "$STATE_FILE" "$C_OFF"
-      printf '%b' '' "$C_GREEN" "$C_OFF"
-      break
+      printf '%bSaldo habis (sisa cadangan fee) — auto klaim faucet...%b\n' "$C_GREEN" "$C_OFF"
+      if FLOP_ADDR="$ADDR" FLOP_KEYSTORE="$KEYSTORE" node "$(dirname "$0")/flop-claim.mjs"; then
+        CREDIT=0; save_state
+        printf '%bKlaim cair — lanjut settle lagi.%b\n' "$C_GREEN" "$C_OFF"
+        continue
+      fi
+      printf '%bKlaim belum cair — tunggu 2 menit, coba lagi.%b\n' "$C_YELLOW" "$C_OFF"
+      countdown 120 "klaim lagi dalam"
+      continue
     fi
   fi
 
   if node -e "process.exit(Number('$CREDIT') >= Number('$BUDGET') ? 0 : 1)"; then
-    printf '%bKredit spend %s mencapai budget %s (sisa cap klaim %s) — berhenti spend, klaim dulu (flop-klaim.sh) biar tidak kena limit 1000/hari, lalu rm %s dan jalan lagi dengan HEADROOM sisa cap terbaru%b\n' "$C_GREEN" "$CREDIT" "$BUDGET" "$HEADROOM" "$STATE_FILE" "$C_OFF"
-    break
+    printf '%bKredit spend %s mencapai budget %s — auto klaim dulu biar tidak kena limit 1000/hari...%b\n' "$C_GREEN" "$CREDIT" "$BUDGET" "$C_OFF"
+    if FLOP_ADDR="$ADDR" FLOP_KEYSTORE="$KEYSTORE" node "$(dirname "$0")/flop-claim.mjs"; then
+      HEADROOM="$(node -e "console.log(Math.max(0, Number('$HEADROOM') - 2*Number('$CREDIT')))")"
+      CREDIT=0
+      BUDGET="$(node -e "console.log(Math.min(Number('$DAILY_TARGET'), Number('$HEADROOM')/2))")"
+      save_state
+      printf '%bKlaim cair — sisa cap klaim %s, budget siklus baru %s, lanjut settle.%b\n' "$C_GREEN" "$HEADROOM" "$BUDGET" "$C_OFF"
+      continue
+    fi
+    printf '%bKlaim belum cair — tunggu 2 menit, coba lagi.%b\n' "$C_YELLOW" "$C_OFF"
+    countdown 120 "klaim lagi dalam"
+    continue
   fi
   REMAIN="$(node -e "console.log(Number('$BUDGET') - Number('$CREDIT'))")"
   lane="$(REMAIN="$REMAIN" ROT="$ROT" pick_lane "$bal")"
