@@ -143,8 +143,13 @@ trap 'unset FLOP_PW' EXIT
 export FLOP_INDEXER_URL="https://flopmesh.com"
 export FLOP_RPC_TIMEOUT_MS=60000
 
-printf '%b=== FLOP sesi voucher (cap %s, maks %s sesi) ===%b\n' "$C_CYAN" "$CAPS" "$MAX_SESSIONS" "$C_OFF"
-printf '%bWallet %s%b\n' "$C_DIM" "$ADDR" "$C_OFF"
+printf '%b\n' "$C_CYAN"
+printf '  ╔══════════════════════════════════════════╗\n'
+printf '  ║   🥔 FLOP AUTO — SETTLE · KLAIM · ULANG  ║\n'
+printf '  ║   ladder %s · cadangan fee %s FLOP       ║\n' "$CAPS" "$RESERVE"
+printf '  ╚══════════════════════════════════════════╝\n'
+printf '%b' "$C_OFF"
+printf '%b  Wallet %s%b\n' "$C_DIM" "$ADDR" "$C_OFF"
 
 done_sessions=0
 bal_fail=0
