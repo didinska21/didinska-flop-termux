@@ -20,7 +20,12 @@
 
 set -uo pipefail
 
-ADDR="5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38"
+# .env di folder script / home: FLOP_KEYSTORE, FLOP_PW, ADDR, HEADROOM, dll.
+for _env in "$(dirname "$0")/.env" "$HOME/.env" "$HOME/flop.env"; do
+  if [ -f "$_env" ]; then set -a; . "$_env"; set +a; break; fi
+done
+
+ADDR="${FLOP_ADDR:-5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38}"
 KEYSTORE="${FLOP_KEYSTORE:-$HOME/flop-wallet.json}"
 MAX_SESSIONS="${MAX_SESSIONS:-100000}"
 CAP="${CAP:-256}"
@@ -132,7 +137,7 @@ case "$KEYSTORE" in
   "$PWD"/*) printf '%bPERINGATAN: keystore ada di dalam folder repo publik! Pindahkan ke ~/flop-wallet.json%b\n' "$C_YELLOW" "$C_OFF" ;;
 esac
 
-read -rsp "Password keystore: " FLOP_PW; echo
+[ -n "${FLOP_PW:-}" ] || { read -rsp "Password keystore: " FLOP_PW; echo; }
 export FLOP_PW
 trap 'unset FLOP_PW' EXIT
 export FLOP_INDEXER_URL="https://flopmesh.com"
