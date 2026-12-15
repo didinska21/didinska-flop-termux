@@ -159,3 +159,27 @@ publik dari operator miner).
    dengan channel ID + alamat wallet. Cara ini terbukti berhasil.
 3. Jangan buat akun baru buat menyelamatkan akun lama — itu kendali
    bersama, voucher lama bisa ikut hangus.
+
+## 10. Format laporan agen (biar sama kayak Potato)
+
+Minta agenmu melapor hanya kejadian penting (settle, klaim cair, escrow
+nyangkut, mesin mati/restart) + ringkasan pagi sekali sehari — bukan
+heartbeat tiap beberapa menit. Angka persis dari chain, desimal pakai
+koma, dan angka contoh/ilustrasi wajib disebut ilustrasi.
+
+```
+🥔 **FLOP — LOG**
+━━━━━━━━━━━━━━━
+🛡️ **Status:** HIDUP — LOOP BERJALAN / ✅ SETTLED / 💸 KLAIM CAIR / ⚠️ MASALAH
+🎯 **Aktivitas terakhir:** (kejadian + jam WIB; fee multiplier, kredit
+spend settle sejak klaim terakhir, cap berikutnya di putaran ladder)
+🎟️ **Voucher:** (mint) mint = (total)
+💰 **Saldo bebas:** (FLOP)
+📦 **Escrow tertahan:** (total FLOP + rincian cap + sejak jam, atau 0)
+🔗 **Tx/Channel:** (hash polos bila ada)
+➡️ **Berikutnya:** (langkah mesin selanjutnya)
+━━━━━━━━━━━━━━━
+```
+
+Escrow tertahan hanya channel yang masih `open` dan belum settle/balik;
+channel yang sudah `closed` bukan escrow tertahan.

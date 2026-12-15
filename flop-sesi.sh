@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# flop-sesi.sh — loop sesi voucher FLOP dari Termux, logika NABUNG v3 (15 Des 2026)
-# Ladder cap diputar 30,25,20,15,10,5,4,3,2,1; target spend settle 500/hari;
+# flop-sesi.sh — loop sesi voucher FLOP dari Termux, logika v5 MODEL LAMA + PAGAR (15 Des 2026)
+# Ladder cap diputar 256,128,64,32,16,8,4,2,1; target spend settle 500/hari;
 # klaim 2x = 1000 pas cap harian; saldo nimbun +500/hari. Cadangan fee 3 FLOP
 # tidak disentuh tembakan. Sama persis logika mesin VM Potato.
 #
@@ -17,10 +17,10 @@ set -uo pipefail
 ADDR="5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38"
 KEYSTORE="${FLOP_KEYSTORE:-$HOME/flop-wallet.json}"
 MAX_SESSIONS="${MAX_SESSIONS:-50}"
-CAP="${CAP:-30}"
+CAP="${CAP:-256}"
 # Ladder nabung: cap DIPUTAR bergantian (mint banyak, volume tetap), bukan
 # cap tertinggi terus. Override: CAPS="30,25,20" bash flop-sesi.sh
-CAPS="${CAPS:-30,25,20,15,10,5,4,3,2,1}"
+CAPS="${CAPS:-256,128,64,32,16,8,4,2,1}"
 RESERVE="${RESERVE:-3}"
 DAILY_TARGET="${DAILY_TARGET:-500}"
 STATE_FILE="${STATE_FILE:-$HOME/.flop-nabung-state}"

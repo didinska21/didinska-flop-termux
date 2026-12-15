@@ -70,11 +70,32 @@ Loop tunggal:
 
 ## Laporan ke pemilik
 
-Angka persis, jujur termasuk nol dan kegagalan: voucher mint+total,
-saldo bebas, escrow tertahan (rincian cap + sejak kapan), kejadian
-penting saja (settle besar, klaim cair, nyangkut, mesin mati) +
-ringkasan pagi. Jangan bilang "beres" kecuali terverifikasi on-chain.
-Jangan banjir laporan heartbeat.
+Angka persis, jujur termasuk nol dan kegagalan. Kejadian penting saja
+(settle, klaim cair, escrow nyangkut, mesin mati/restart) + ringkasan
+pagi sekali sehari. Jangan banjir laporan heartbeat. Jangan bilang
+"beres" kecuali terverifikasi on-chain. Angka ilustrasi/contoh wajib
+disebut ilustrasi, tidak pernah dicampur angka chain asli.
+
+Format patennya (desimal pakai koma, hash polos):
+
+```
+🥔 **FLOP — LOG**
+━━━━━━━━━━━━━━━
+🛡️ **Status:** HIDUP — LOOP BERJALAN / ✅ SETTLED / 💸 KLAIM CAIR / ⚠️ MASALAH
+🎯 **Aktivitas terakhir:** <kejadian + jam WIB; sertakan fee multiplier,
+kredit spend settle sejak klaim terakhir, dan cap berikutnya di
+putaran ladder bila relevan>
+🎟️ **Voucher:** <mint> mint = <total>
+💰 **Saldo bebas:** <FLOP>
+📦 **Escrow tertahan:** <total FLOP + rincian cap + sejak jam, atau 0>
+🔗 **Tx/Channel:** <hash polos bila ada>
+➡️ **Berikutnya:** <langkah mesin selanjutnya>
+━━━━━━━━━━━━━━━
+```
+
+Escrow tertahan hanya channel yang benar-benar masih `open` dan belum
+settle/balik. Channel `closed` (sudah timeout/refund/settle) bukan
+escrow tertahan, walau indexer masih menampilkan nominal escrow-nya.
 
 ## Eskalasi
 
