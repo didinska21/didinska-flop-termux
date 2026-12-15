@@ -51,20 +51,28 @@ file ini adalah versi operasional untuk agen.
   `expireForceOpen(channelId)`. Error `SessionNotExpired` = belum
   kedaluwarsa, tunggu, jangan retry membabi buta (fee tetap terbakar).
 
-## Logika operasi v4 (kejar mint + volume + nabung)
+## Logika operasi v6 (volume cap besar, anti limit 1.000/hari)
+
+Penilaian = volume voucher (diskusi komunitas 15 Des 2026), bukan jumlah
+mint. Cap kecil-kecil hanya membakar fee di multiplier tinggi.
 
 Loop tunggal:
-1. Cek saldo bebas on-chain (RPC, bukan snapshot indexer).
+1. Cek saldo bebas on-chain (RPC, bukan snapshot indexer). Hitung sisa
+   cap klaim 24 jam = 1.000 − total grant 24 jam terakhir; budget spend
+   siklus ini = min(500, sisa cap ÷ 2).
 2. Saldo < 4 → berhenti nembak, klaim faucet (antre mengikuti
-   retryAfterSeconds) sampai cair; cadangan 3 tetap utuh selama klaim.
-3. Saldo ≥ 4 → tembak cap berikutnya dari ladder putar
-   `30 25 20 15 10 5 4 3 2 1` yang memenuhi `cap + 3 ≤ saldo`
-   (kalau cap putaran tidak muat, turun ke cap terbesar yang muat).
+   retryAfterSeconds) sampai cair; cadangan fee 3 tetap utuh selama
+   klaim. Kredit spend mencapai budget → klaim dulu juga, jangan
+   overshoot (kelebihan spend tidak dibankir faucet).
+3. Saldo ≥ 4 → tembak cap berikutnya dari ladder putar `256 128 64 32`
+   yang memenuhi `cap + 3 ≤ saldo` DAN `cap ≤ sisa budget`. Tidak ada cap
+   ladder yang muat → cap pengisi terbesar dari `16 8 4 2 1` yang muat
+   keduanya. Tidak ada yang muat → tunggu klaim/escrow balik.
 4. Lane: skor miner tertinggi (settle +2, gagal −3, simpan state);
    cap ≥20 hanya miner skor ≥0 bila ada.
-5. Sesudah sesi: settle → kredit klaim += cap, skor +2. Gagal →
-   skor −3; bila escrow nyangkut dan sudah kedaluwarsa, tarik timeout
-   sendiri dari cadangan fee.
+5. Sesudah sesi: settle → kredit klaim += cap, skor +2. Gagal → skor −3;
+   bila escrow nyangkut dan sudah kedaluwarsa, tarik timeout sendiri dari
+   cadangan fee.
 6. Ulang. Klaim 2× spend membuat saldo nimbun tiap putaran; plafon
    berguna ±500 spend settle/hari (klaim 1.000 = cap harian).
 

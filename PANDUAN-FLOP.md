@@ -91,30 +91,46 @@ RPC `wss://testnet.flop.network`, block time ±1,8 detik.
   bisa nembak. Ini kejadian nyata 15 Des 2026, escrow 50 FLOP terkunci
   semalaman sampai operator miner menolong menjalankan timeout.
 
-## 6. Logika garap yang dipakai (v4 — kejar mint, volume, nabung)
+## 6. Logika garap yang dipakai (v6 — volume cap besar, anti limit)
 
-Tiga target sekaligus: **jumlah mint banyak, volume voucher besar, saldo
-faucet nimbun.** Caranya:
+Dari diskusi komunitas, yang dinilai adalah **volume voucher**, bukan
+jumlah mint. Jadi strateginya cap besar, transaksi sedikit (fee chain
+lagi mahal, cap kecil-kecil cuma membakar fee), saldo tetap nimbun lewat
+klaim 2× spend:
 
-1. **Ladder cap diputar:** 30 → 25 → 20 → 15 → 10 → 5 → 4 → 3 → 2 → 1 →
-   ulang. Cap besar buat volume, cap kecil buat jumlah mint.
-2. **Cadangan fee 3 FLOP terkunci.** Tembakan hanya boleh kalau
+1. **Ladder hanya cap besar diputar:** 256 → 128 → 64 → 32 → ulang.
+   Cap kecil 16, 8, 4, 2, 1 hanya pengisi sisa budget/saldo di ujung
+   siklus, bukan menu utama.
+2. **Budget spend anti limit.** Klaim bayar 2× spend settle dan cap klaim
+   1.000/24 jam, jadi budget spend per siklus = **sisa cap klaim ÷ 2**
+   (maks 500/hari). Kredit spend mencapai budget → klaim dulu, reset,
+   baru tembak lagi. Cap tidak boleh melebihi sisa budget — spend yang
+   overshoot tidak dibankir faucet, hangus kena limit.
+3. **Cadangan fee 3 FLOP terkunci.** Tembakan hanya boleh kalau
    `cap + 3 ≤ saldo bebas`. Cadangan ini yang menyelamatkanmu saat escrow
    nyangkut — fee timeout selalu terbayar.
-3. **Saldo sisa cadangan = langsung klaim.** Begitu saldo bebas < 4, berhenti
-   nembak, klaim faucet sampai cair. Klaim = 2× spend settle, jadi saldo
-   sesudah klaim lebih besar dari sebelum putaran — itu nabungnya.
-4. **Miner dipilih dari riwayat settle.** Catat skor: settle +2, gagal −3.
-   Cap ≥20 hanya ke miner skor ≥0. Miner yang sering ack-timeout dihindari.
-5. **Satu penembak.** Satu proses saja yang nembak + klaim untuk satu
+4. **Saldo sisa cadangan = langsung klaim.** Begitu saldo bebas < 4,
+   berhenti nembak, klaim faucet sampai cair. Klaim = 2× spend settle,
+   jadi saldo sesudah klaim lebih besar dari sebelum putaran — itu
+   nabungnya.
+5. **Miner dipilih dari riwayat settle.** Catat skor: settle +2, gagal
+   −3. Cap ≥20 hanya ke miner skor ≥0. Miner yang sering ack-timeout
+   dihindari.
+6. **Satu penembak.** Satu proses saja yang nembak + klaim untuk satu
    wallet. Jangan jalankan script di HP dan server bersamaan.
-6. **Escrow nyangkut >35 menit:** tarik sendiri pakai timeout (cadangan
+7. **Escrow nyangkut >35 menit:** tarik sendiri pakai timeout (cadangan
    fee memang buat ini), jangan tunggu berhari-hari.
 
-Contoh putaran sehat: saldo 50 → tembak 30, 25... (settle) → saldo sisa ~3
-→ klaim 2× spend → saldo ~90 → putaran berikutnya lebih besar. Mentoknya
-di cap klaim 1.000/24 jam: spend settle maksimal yang berguna ±500/hari
-(klaim 1.000), voucher +500/hari, saldo nimbun +500/hari.
+Contoh: klaim 24 jam terakhir 736 → sisa cap 264 → budget spend siklus
+ini 132. Saldo 63 → tembak 32, settle, kredit 32 → klaim bayar 2× →
+saldo naik, cap ikut naik ke 64/128/256 begitu saldo cukup. Mentok
+berguna tetap ±500 spend settle/hari (klaim 1.000 = cap harian), voucher
++500/hari, saldo nimbun +500/hari — tapi dicapai dengan sedikit transaksi
+cap besar, bukan puluhan tembakan kecil.
+
+Di Termux, script perlu tahu sisa cap klaimmu kalau hari ini sudah pernah
+klaim: `HEADROOM=264 bash flop-sesi.sh`. Wallet baru yang belum klaim
+24 jam terakhir tidak perlu — bawaannya 1.000.
 
 ## 7. Script di repo ini
 

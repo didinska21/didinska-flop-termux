@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
-# flop-sesi.sh — loop sesi voucher FLOP dari Termux, logika v5 MODEL LAMA + PAGAR (15 Des 2026)
-# Ladder cap diputar 256,128,64,32,16,8,4,2,1; target spend settle 500/hari;
-# klaim 2x = 1000 pas cap harian; saldo nimbun +500/hari. Cadangan fee 3 FLOP
-# tidak disentuh tembakan. Sama persis logika mesin VM Potato.
+# flop-sesi.sh — loop sesi voucher FLOP dari Termux, logika v6 VOLUME (15 Des 2026)
+# Penilaian komunitas = volume voucher, jadi ladder hanya cap besar
+# 256,128,64,32 diputar; cap kecil 16,8,4,2,1 hanya pengisi sisa budget.
+# Budget spend settle per siklus = sisa cap klaim 24 jam / 2 (klaim bayar 2x),
+# maks 500/hari, supaya klaim tidak pernah nabrak limit 1000/hari dan
+# kelebihan spend tidak hangus. Cadangan fee 3 FLOP tidak disentuh tembakan.
+# Sama persis logika mesin VM Potato.
+# PENTING: kalau hari ini sudah pernah klaim, kasih tahu sisa cap klaimnya:
+#   HEADROOM=264 bash flop-sesi.sh    # contoh: klaim 24 jam terakhir 736
+# Wallet baru / belum klaim 24 jam terakhir: HEADROOM bawaan 1000 sudah benar.
 #
 # Cara pakai:
 #   1. Sekali saja:  pkg install nodejs && npm i -g @flop-labs/cli@0.11.2
@@ -18,13 +24,17 @@ ADDR="5EZHiwMhEJc976bainudcyx34fRwA9zJHTBmQKpEoCFFrJ38"
 KEYSTORE="${FLOP_KEYSTORE:-$HOME/flop-wallet.json}"
 MAX_SESSIONS="${MAX_SESSIONS:-50}"
 CAP="${CAP:-256}"
-# Ladder nabung: cap DIPUTAR bergantian (mint banyak, volume tetap), bukan
-# cap tertinggi terus. Override: CAPS="30,25,20" bash flop-sesi.sh
-CAPS="${CAPS:-256,128,64,32,16,8,4,2,1}"
+# Ladder volume: cap besar DIPUTAR bergantian. Override: CAPS="128,64" bash flop-sesi.sh
+CAPS="${CAPS:-256,128,64,32}"
+# Cap pengisi: hanya dipakai bila tidak ada cap ladder yang muat saldo/sisa budget.
+FILLER_CAPS="${FILLER_CAPS:-16,8,4,2,1}"
 RESERVE="${RESERVE:-3}"
 DAILY_TARGET="${DAILY_TARGET:-500}"
+# Sisa cap klaim 24 jam (1000 - total klaim 24 jam terakhir). Budget spend
+# siklus ini = min(DAILY_TARGET, HEADROOM/2). Tersimpan di state file.
+HEADROOM="${HEADROOM:-}"
 STATE_FILE="${STATE_FILE:-$HOME/.flop-nabung-state}"
-MIN_CAP="$(printf '%s' "$CAPS" | tr ',' '\n' | sort -n | head -1)"
+MIN_CAP=1
 MAX_TOKENS="${MAX_TOKENS:-200}"
 PROMPT="${PROMPT:-In one sentence, why is the sky blue? /no_think}"
 
@@ -88,14 +98,17 @@ voucher_count() {
 pick_lane() { # $1 = saldo (boleh kosong). Cetak "miner endpoint model minesc slots cap"
   # Multi-cap: cap tertinggi terjangkau yang punya jalur menang; cap tak terjangkau saldo dilewati.
   curl -s --max-time 25 "https://flopmesh.com/api/session-offers" \
-    | CAPS="$CAPS" BAL="${1:-}" RESERVE="$RESERVE" REMAIN="${REMAIN:-500}" ROT="${ROT:-0}" EXCLUDE_ENDPOINT="${EXCLUDE_ENDPOINT:-}" node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
-        const caps=(process.env.CAPS||"30,25,20,15,10,5,4,3,2,1").split(",").map(Number).filter(n=>n>0);
+    | CAPS="$CAPS" FILLER_CAPS="$FILLER_CAPS" BAL="${1:-}" RESERVE="$RESERVE" REMAIN="${REMAIN:-500}" ROT="${ROT:-0}" EXCLUDE_ENDPOINT="${EXCLUDE_ENDPOINT:-}" node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{
+        const ladder=(process.env.CAPS||"256,128,64,32").split(",").map(Number).filter(n=>n>0);
+        const filler=(process.env.FILLER_CAPS||"16,8,4,2,1").split(",").map(Number).filter(n=>n>0);
+        const rot0=Number(process.env.ROT||0);
+        const caps=ladder.map((_,i)=>ladder[(rot0+i)%ladder.length]).concat(filler);
         const bal=process.env.BAL===""?Infinity:Number(process.env.BAL);
         const excl=(process.env.EXCLUDE_ENDPOINT||"").split(",").filter(Boolean);
         const offers=(JSON.parse(d).data||[]).filter(o=>o.routable && Number(o.capacity_free_slots)>=1 && !excl.includes(o.endpoint));
-        const reserve=Number(process.env.RESERVE||3), remain=Number(process.env.REMAIN||500), rot=Number(process.env.ROT||0);
+        const reserve=Number(process.env.RESERVE||3), remain=Number(process.env.REMAIN||500);
         for(let i=0;i<caps.length;i++){
-          const cap=caps[(rot+i)%caps.length];
+          const cap=caps[i];
           if(cap+reserve>bal || cap>remain) continue;
           const cand=offers.filter(o=>Number(o.offer.minEscrow)<=cap*1e18)
                            .sort((a,b)=>Number(b.capacity_free_slots)-Number(a.capacity_free_slots));
@@ -130,10 +143,12 @@ printf '%bWallet %s%b\n' "$C_DIM" "$ADDR" "$C_OFF"
 
 done_sessions=0
 bal_fail=0
-CREDIT=0; ROT=0
+CREDIT=0; ROT=0; SAVED_HEADROOM=""
 if [ -f "$STATE_FILE" ]; then . "$STATE_FILE" 2>/dev/null || true; fi
-save_state() { printf 'CREDIT=%s\nROT=%s\n' "$CREDIT" "$ROT" > "$STATE_FILE"; }
-printf '%bLogika NABUNG: target spend settle %s/hari, kredit sekarang %s, cadangan fee %s%b\n' "$C_CYAN" "$DAILY_TARGET" "$CREDIT" "$RESERVE" "$C_OFF"
+[ -n "$HEADROOM" ] || HEADROOM="${SAVED_HEADROOM:-1000}"
+BUDGET="$(node -e "console.log(Math.min(Number('$DAILY_TARGET'), Number('$HEADROOM')/2))")"
+save_state() { printf 'CREDIT=%s\nROT=%s\nSAVED_HEADROOM=%s\n' "$CREDIT" "$ROT" "$HEADROOM" > "$STATE_FILE"; }
+printf '%bLogika v6 VOLUME: ladder %s, sisa cap klaim %s, budget spend siklus ini %s, kredit sekarang %s, cadangan fee %s%b\n' "$C_CYAN" "$CAPS" "$HEADROOM" "$BUDGET" "$CREDIT" "$RESERVE" "$C_OFF"
 while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
   bal="$(balance_flop)"
   if [ -z "$bal" ]; then
@@ -156,11 +171,11 @@ while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
     fi
   fi
 
-  if node -e "process.exit(Number('$CREDIT') >= Number('$DAILY_TARGET') ? 0 : 1)"; then
-    printf '%bKredit spend %s mencapai target nabung %s — berhenti spend, klaim penuh 1000 dulu (flop-klaim.sh), lalu rm %s%b\n' "$C_GREEN" "$CREDIT" "$DAILY_TARGET" "$STATE_FILE" "$C_OFF"
+  if node -e "process.exit(Number('$CREDIT') >= Number('$BUDGET') ? 0 : 1)"; then
+    printf '%bKredit spend %s mencapai budget %s (sisa cap klaim %s) — berhenti spend, klaim dulu (flop-klaim.sh) biar tidak kena limit 1000/hari, lalu rm %s dan jalan lagi dengan HEADROOM sisa cap terbaru%b\n' "$C_GREEN" "$CREDIT" "$BUDGET" "$HEADROOM" "$STATE_FILE" "$C_OFF"
     break
   fi
-  REMAIN="$(node -e "console.log(Math.max(1, Number('$DAILY_TARGET') - Number('$CREDIT')))")"
+  REMAIN="$(node -e "console.log(Number('$BUDGET') - Number('$CREDIT'))")"
   lane="$(REMAIN="$REMAIN" ROT="$ROT" pick_lane "$bal")"
   if [ -z "$lane" ]; then
     printf '%bJalur (cap %s) kosong, menunggu...%b\n' "$C_YELLOW" "$CAPS" "$C_OFF"
@@ -192,7 +207,7 @@ while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
   ROT=$((ROT + 1))
   if [ -n "$v_before" ] && [ -n "$v_after" ] && [ "$v_after" -gt "$v_before" ]; then
     CREDIT="$(node -e "console.log(Number('$CREDIT') + Number('$lane_cap'))")"
-    printf '%b*** VOUCHER BARU! Total mint sekarang: %s | kredit spend: %s/%s ***%b\n' "$C_GREEN" "$v_after" "$CREDIT" "$DAILY_TARGET" "$C_OFF"
+    printf '%b*** VOUCHER BARU! Total mint sekarang: %s | kredit spend: %s/%s budget ***%b\n' "$C_GREEN" "$v_after" "$CREDIT" "$BUDGET" "$C_OFF"
   else
     printf '%bSesi selesai rc=%d, voucher total: %s (belum nambah)%b\n' "$C_YELLOW" "$rc" "${v_after:-?}" "$C_OFF"
   fi

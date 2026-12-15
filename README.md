@@ -93,5 +93,5 @@ verifikasi saldo + voucher di chain.
 
 ## Panduan & Skill
 
-- [PANDUAN-FLOP.md](PANDUAN-FLOP.md) — panduan lengkap garap FLOP testnet dari nol: pendaftaran, wallet, faucet, logika kejar mint+volume+nabung, checklist keamanan.
+- [PANDUAN-FLOP.md](PANDUAN-FLOP.md) — panduan lengkap garap FLOP testnet dari nol: pendaftaran, wallet, faucet, logika v6 volume cap besar anti limit 1.000/hari, checklist keamanan.
 - [SKILL-FLOP.md](SKILL-FLOP.md) — skill operasional untuk agen AI yang mengoperasikan garapan FLOP testnet.
