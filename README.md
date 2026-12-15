@@ -90,3 +90,8 @@ verifikasi saldo + voucher di chain.
    harus persis wallet kita, lalu menghapus file polos hasil unzip.
    Kalau alamat tidak cocok, script berhenti dan menghapus keystore baru.
 3. Mnemonic jangan pernah ditempel ke chat mana pun.
+
+## Panduan & Skill
+
+- [PANDUAN-FLOP.md](PANDUAN-FLOP.md) — panduan lengkap garap FLOP testnet dari nol: pendaftaran, wallet, faucet, logika kejar mint+volume+nabung, checklist keamanan.
+- [SKILL-FLOP.md](SKILL-FLOP.md) — skill operasional untuk agen AI yang mengoperasikan garapan FLOP testnet.
