@@ -84,6 +84,10 @@ RPC `wss://testnet.flop.network`, block time ±1,8 detik.
   Sesudah sesi kedaluwarsa (maxDuration, biasanya 300 detik), siapa pun
   bisa menjalankan `computeChannel.timeout(channelId)` — permissionless,
   fee dibayar penjalan, escrow balik ke pemilik channel.
+- **Pantau kedaluwarsa otomatis:** `flop-sesi.sh` menjalankan
+  `flop-sweep.mjs` tiap siklus — channel open/pendingAck yang lewat
+  `openedAt + maxDuration` langsung ditarik sendiri, tidak menunggu manual.
+  Butuh `npm i @polkadot/api` sekali di folder repo.
 - **Fee chain bisa meledak.** Multiplier fee pernah 1×, pernah 99×. Di 99×,
   fee timeout ±1,34 FLOP dan fee buka sesi ±0,8–1,3 FLOP. Kalau saldo
   bebasmu di bawah fee timeout saat escrow nyangkut, kamu **terkunci**:

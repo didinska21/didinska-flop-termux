@@ -150,6 +150,8 @@ BUDGET="$(node -e "console.log(Math.min(Number('$DAILY_TARGET'), Number('$HEADRO
 save_state() { printf 'CREDIT=%s\nROT=%s\nSAVED_HEADROOM=%s\n' "$CREDIT" "$ROT" "$HEADROOM" > "$STATE_FILE"; }
 printf '%bLogika v6 VOLUME: ladder %s, sisa cap klaim %s, budget spend siklus ini %s, kredit sekarang %s, cadangan fee %s%b\n' "$C_CYAN" "$CAPS" "$HEADROOM" "$BUDGET" "$CREDIT" "$RESERVE" "$C_OFF"
 while [ "$done_sessions" -lt "$MAX_SESSIONS" ]; do
+  # pantau kedaluwarsa escrow: channel lewat openedAt+maxDuration langsung ditarik
+  FLOP_ADDR="$ADDR" FLOP_KEYSTORE="$KEYSTORE" timeout 180 node "$(dirname "$0")/flop-sweep.mjs" 2>/dev/null | grep -E "DITARIK|gagal|tunda" || true
   bal="$(balance_flop)"
   if [ -z "$bal" ]; then
     bal_fail=$((bal_fail+1))
